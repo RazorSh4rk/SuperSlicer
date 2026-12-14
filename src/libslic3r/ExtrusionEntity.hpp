@@ -13,6 +13,7 @@
 #include "Flow.hpp"
 #include "Polygon.hpp"
 #include "Polyline.hpp"
+#include "BoundingBox.hpp"
 
 #include <cassert>
 #include <limits>

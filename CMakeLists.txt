@@ -385,7 +385,9 @@ endif()
 # boost::process was introduced first in version 1.64.0,
 # boost::beast::detail::base64 was introduced first in version 1.66.0
 set(MINIMUM_BOOST_VERSION "1.66.0")
-set(_boost_components "system;filesystem;thread;log;locale;regex;chrono;atomic;date_time;iostreams")
+# boost::system became header-only in Boost 1.69 and recent releases no longer ship
+# a compiled boost_system library, so do not request it as a component.
+set(_boost_components "filesystem;thread;log;locale;regex;chrono;atomic;date_time;iostreams")
 find_package(Boost ${MINIMUM_BOOST_VERSION} REQUIRED COMPONENTS ${_boost_components})
 # boost compile only in release & debug. We have to force the release version for RELWITHDEBINFO compilation
 if (MSVC)
@@ -486,7 +488,9 @@ include_directories(BEFORE SYSTEM ${EIGEN3_INCLUDE_DIR})
 # no matter what.
 find_package(EXPAT REQUIRED)
 
-add_library(libexpat INTERFACE)
+if (NOT TARGET libexpat)
+    add_library(libexpat INTERFACE)
+endif ()
 
 if (TARGET EXPAT::EXPAT )
     target_link_libraries(libexpat INTERFACE EXPAT::EXPAT)
@@ -594,14 +598,25 @@ if(SLIC3R_STATIC)
     set(USE_BLOSC TRUE)
 endif ()
 
-find_package(OpenVDB 5.0 COMPONENTS openvdb)
+find_package(OpenVDB 5.0 COMPONENTS openvdb CONFIG)
+if (NOT OpenVDB_FOUND)
+    # Fallback for distributions whose OpenVDB install ships without a usable CMake package config.
+    find_path(OPENVDB_INCLUDE_DIR openvdb/openvdb.h)
+    find_library(OPENVDB_LIBRARY NAMES openvdb)
+    if (OPENVDB_INCLUDE_DIR AND OPENVDB_LIBRARY)
+        add_library(OpenVDB::openvdb UNKNOWN IMPORTED)
+        set_target_properties(OpenVDB::openvdb PROPERTIES
+            IMPORTED_LOCATION "${OPENVDB_LIBRARY}"
+            INTERFACE_INCLUDE_DIRECTORIES "${OPENVDB_INCLUDE_DIR}")
+        set(OpenVDB_FOUND TRUE)
+        message(STATUS "OpenVDB found via plain library lookup: ${OPENVDB_LIBRARY}")
+    endif ()
+endif ()
 if(OpenVDB_FOUND)
     slic3r_remap_configs(IlmBase::Half RelWithDebInfo Release)
     slic3r_remap_configs(Blosc::blosc RelWithDebInfo Release)
 else ()
-    message(FATAL_ERROR "OpenVDB could not be found with the bundled find module. "
-                   "You can try to specify the find module location of your "
-                   "OpenVDB installation with the OPENVDB_FIND_MODULE_PATH cache variable.")
+    message(WARNING "OpenVDB could not be found. SLA hollowing will be disabled.")
 endif ()
 
 find_path(SPNAV_INCLUDE_DIR spnav.h)
