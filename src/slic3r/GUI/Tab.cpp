@@ -4022,6 +4022,7 @@ PageShp TabPrinter::build_kinematics_page()
     for (const std::string& axis : axes) {
         append_option_line_kinematics(optgroup, "machine_max_jerk_" + axis);
     }
+    append_option_line_kinematics(optgroup, "machine_max_junction_deviation");
 
     optgroup = page->new_optgroup(L("Minimum feedrates"));
     append_option_line_kinematics(optgroup, "machine_min_extruding_rate");

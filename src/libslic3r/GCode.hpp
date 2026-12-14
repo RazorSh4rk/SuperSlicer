@@ -636,6 +636,10 @@ private:
 
     bool m_silent_time_estimator_enabled;
 
+    // Set by travel_to() when the next travel move qualifies for the short distance acceleration,
+    // consumed by write_travel_to() which restores the normal travel acceleration afterwards.
+    bool m_short_travel_acceleration_pending = false;
+
     // Processor
     GCodeProcessor m_processor;
 

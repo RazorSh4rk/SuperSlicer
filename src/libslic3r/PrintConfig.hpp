@@ -1077,6 +1077,7 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionPercent,              top_solid_infill_overlap))
     ((ConfigOptionFloatOrPercent,       top_solid_infill_speed))
     ((ConfigOptionFloatOrPercent,       travel_acceleration))
+    ((ConfigOptionFloat,                travel_short_distance_acceleration))
     ((ConfigOptionBool,                 travel_deceleration_use_target))
     ((ConfigOptionInt,                  wall_distribution_count))
     ((ConfigOptionFloatOrPercent,       wall_transition_length))
@@ -1104,6 +1105,8 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloats,              machine_max_jerk_y))
     ((ConfigOptionFloats,              machine_max_jerk_z))
     ((ConfigOptionFloats,              machine_max_jerk_e))
+    // M205 J... [mm]
+    ((ConfigOptionFloats,              machine_max_junction_deviation))
     ((ConfigOptionFloats,              machine_min_travel_rate))
     ((ConfigOptionFloats,              machine_min_extruding_rate))
 )

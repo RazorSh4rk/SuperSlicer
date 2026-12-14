@@ -3780,6 +3780,12 @@ void GCodeGenerator::print_machine_envelope(GCodeOutputStream &file, const Print
                 std::min(print.config().machine_max_jerk_x.get_at(0),
                 print.config().machine_max_jerk_y.get_at(0)),
                 print.config().machine_max_jerk_z.get_at(0));
+        // junction deviation (Marlin 2.x)
+        if (print.config().gcode_flavor.value == gcfMarlinFirmware) {
+            const double junction_deviation = print.config().machine_max_junction_deviation.get_at(0);
+            if (junction_deviation > 0.)
+                file.write_format("M205 J%.3lf ; sets the junction deviation, mm\n", junction_deviation);
+        }
         // min feedrate
         if (std::set<uint8_t>{gcfMarlinLegacy, gcfMarlinFirmware, gcfRepetier}.count(print.config().gcode_flavor.value) > 0)
             file.write_format("M205 S%d T%d ; sets the minimum extruding and travel feed rate, mm/sec\n",
@@ -9295,6 +9301,13 @@ Polyline GCodeGenerator::travel_to(std::string &gcode, const Point &point, Extru
         }
     }
 
+    // A short travel that leads to an external perimeter may use a dedicated acceleration,
+    // so the nozzle arrives at the visible seam with the right speed/acceleration pair.
+    m_short_travel_acceleration_pending =
+        m_config.travel_short_distance_acceleration.value > 0. &&
+        role.is_external_perimeter() &&
+        travel.length() < scale_d(EXTRUDER_CONFIG_WITH_DEFAULT(retract_before_travel, 0));
+
     // check whether a straight travel move would need retraction
     bool needs_retraction = this->needs_retraction(this->last_pos_defined() ? travel : Polyline{point}, role);
     if (m_config.only_retract_when_crossing_perimeters && this->last_pos_defined() &&
@@ -9673,6 +9686,13 @@ std::vector<coord_t> GCodeGenerator::get_travel_elevation(Polyline& travel, coor
 void GCodeGenerator::write_travel_to(std::string &gcode, Polyline& travel, std::string comment)
 {
     assert(m_layer);
+    // Consume the short distance acceleration request computed by travel_to().
+    const bool use_short_travel_acceleration =
+        m_short_travel_acceleration_pending && m_config.travel_short_distance_acceleration.value > 0.;
+    m_short_travel_acceleration_pending = false;
+    if (use_short_travel_acceleration)
+        m_writer.set_travel_acceleration(uint32_t(m_config.travel_short_distance_acceleration.value + 0.5));
+
     // compute our needed z 
     coord_t target_z = 0;
     if (!m_z_override.empty()) {
@@ -9855,6 +9875,9 @@ void GCodeGenerator::write_travel_to(std::string &gcode, Polyline& travel, std::
 #ifdef _DEBUGINFO
     assert(!m_layer || m_need_z_reset_after_path_3D || is_approx(this->writer().get_unlifted_position().z(), unscaled(target_z), EPSILON) || comment.find("Wipe tower") != std::string::npos || m_loop_vase_mode);
 #endif
+    // Restore the regular travel acceleration so that the following moves are not affected.
+    if (use_short_travel_acceleration)
+        m_writer.set_travel_acceleration(uint32_t(get_travel_acceleration(m_config) + 0.5));
 }
 
 // generate a travel in xyz

@@ -4170,6 +4170,16 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvancedE | comPrusa;
     def->set_default_value(new ConfigOptionFloats{ 0., 0. });
 
+    // M205 J... [mm] machine junction deviation limits
+    def = this->add("machine_max_junction_deviation", coFloats);
+    def->full_label = L("Maximum junction deviation");
+    def->category = OptionCategory::limits;
+    def->tooltip = L("Maximum junction deviation (M205 J, only applied if JD > 0 for Marlin Firmware).");
+    def->sidetext = L("mm");
+    def->min = 0;
+    def->mode = comAdvancedE | comPrusa;
+    def->set_default_value(new ConfigOptionFloats{ 0., 0. });
+
     // M205 T... [mm/sec]
     def = this->add("machine_min_travel_rate", coFloats);
     def->full_label = L("Minimum travel feedrate");
@@ -7257,6 +7267,16 @@ void PrintConfigDef::init_fff_params()
     def->max_literal = { -200, false };
     def->mode = comAdvancedE | comSuSi;
     def->set_default_value(new ConfigOptionFloatOrPercent(1500, false));
+
+    def = this->add("travel_short_distance_acceleration", coFloat);
+    def->label = L("Travel short distance acceleration");
+    def->tooltip = L("Acceleration used for short travel moves leading to an external perimeter. "
+                     "The short travel distance threshold is the retract_before_travel setting. "
+                     "Set to zero to disable.");
+    def->sidetext = L("mm/s²");
+    def->min = 0;
+    def->mode = comExpert | comSuSi;
+    def->set_default_value(new ConfigOptionFloat(0));
 
     def = this->add("travel_deceleration_use_target", coBool);
     def->label = L("Decelerate with target acceleration");
