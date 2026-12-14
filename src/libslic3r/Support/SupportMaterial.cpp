@@ -11,6 +11,8 @@
 ///|/ PrusaSlicer is released under the terms of the AGPLv3 or higher
 ///|/
 #include "../ClipperUtils.hpp"
+#include <limits>
+#include <optional>
 #include "../ExtrusionEntityCollection.hpp"
 #include "../Layer.hpp"
 #include "../Print.hpp"
@@ -2334,6 +2336,25 @@ size_t safe_ceil_fraction(coord_t distance, coord_t increment){
     return count;
 }
 
+namespace {
+// Returns the print_z of the object layer closest to print_z if it lies within threshold, otherwise nothing.
+std::optional<coord_t> nearest_object_layer_print_z(const PrintObject &object, coord_t print_z, coord_t threshold)
+{
+    std::optional<coord_t> result;
+    coord_t                best_distance = std::numeric_limits<coord_t>::max();
+    const auto             layers        = object.layers();
+    for (size_t idx_layer = 0; idx_layer < layers.size(); ++idx_layer) {
+        const coord_t layer_z  = layers[idx_layer]->scaled_print_z();
+        const coord_t distance = layer_z > print_z ? layer_z - print_z : print_z - layer_z;
+        if (distance < best_distance) {
+            best_distance = distance;
+            result        = layer_z;
+        }
+    }
+    return (result.has_value() && best_distance <= threshold) ? result : std::optional<coord_t>{};
+}
+} // namespace
+
 SupportGeneratorLayersPtr PrintObjectSupportMaterial::raft_and_intermediate_support_layers(
     const PrintObject   &object,
     const SupportGeneratorLayersPtr   &bottom_contacts,
@@ -2341,6 +2362,9 @@ SupportGeneratorLayersPtr PrintObjectSupportMaterial::raft_and_intermediate_supp
     SupportGeneratorLayerStorage      &layer_storage) const
 {
     SupportGeneratorLayersPtr intermediate_layers;
+
+    // Threshold for snapping free intermediate support layers to the nearest object layer.
+    const coord_t snap_threshold = Layer::scale_to_layer_coord(unscaled(m_slicing_params->layer_height) * 0.1);
 
     // Collect and sort the extremes (bottoms of the top contacts and tops of the bottom contacts).
     SupportGeneratorLayersPtr extremes;
@@ -2659,7 +2683,8 @@ SupportGeneratorLayersPtr PrintObjectSupportMaterial::raft_and_intermediate_supp
                     layer_new.set_scaled_height_block(layer_new.scaled_height());
                 } else {
                     layer_new.set_scaled_bottom_z(last_z);
-                    if (i < n_layers_bot || i >= n_layers_total - n_layers_top) {
+                    const bool is_interface = i < n_layers_bot || i >= n_layers_total - n_layers_top;
+                    if (is_interface) {
                         // Interface
                         wanted_z_mm += unscaled(step_interface);
                         // ensure the height is multuiple of z_step, and don't go higher than support_interface_layer_height
@@ -2679,6 +2704,16 @@ SupportGeneratorLayersPtr PrintObjectSupportMaterial::raft_and_intermediate_supp
                                      support_layer_height));
                     }
                     layer_new.set_scaled_print_z(layer_new.scaled_bottom_z() + layer_new.scaled_height());
+                    // Snap free intermediate support layers to the nearest object layer to avoid
+                    // intermediate layers that are only a fraction of a normal layer height.
+                    // Such slivers end up on the wipe tower as extremely thin layers.
+                    if (!is_interface && snap_threshold > 0) {
+                        if (std::optional<coord_t> snapped_z = nearest_object_layer_print_z(object, layer_new.scaled_print_z(), snap_threshold);
+                            snapped_z.has_value() && *snapped_z > layer_new.scaled_bottom_z()) {
+                            layer_new.set_scaled_print_z(*snapped_z);
+                            layer_new.set_scaled_height(layer_new.scaled_print_z() - layer_new.scaled_bottom_z());
+                        }
+                    }
                     layer_new.set_scaled_height_block(layer_new.scaled_height());
                 }
                 last_z = layer_new.scaled_print_z();
